@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Read a Git snapshot or summarize it with an isolated, read-only Codex run."""
+"""Read a Git snapshot or summarize it with an isolated, read-only Codex run,
+or, without Codex, an isolated Claude Code run (`claude -p`, no tools)."""
 import hashlib
 import json
 import os
@@ -73,6 +74,36 @@ def codex_command():
     return (shutil.which('codex') if sys.platform == 'win32' else None) or 'codex'
 
 
+def claude_command():
+    """`claude` as a program to start, when Codex is absent: Claude Code's own
+    print mode, on the person's own sign-in."""
+    return shutil.which('claude')
+
+
+def run_claude(prompt, folder, env):
+    """One answer, no tools, no MCP servers, no slash commands or skills, no
+    user or project settings (so no hooks), nothing saved, in an empty folder.
+    --bare would also drop the subscription sign-in, so it is not used."""
+    # Claude Code's own system prompt is for an agent at work; this one only
+    # writes the subject, so the format rules in the prompt win.
+    system = ('You write one Git commit subject line in Conventional Commits form, '
+              'type(optional-scope): description, for example "fix(calc): correct addition sign". '
+              'The type and scope are always lowercase English words even when the description is in another language. '
+              'Reply with that single line only.')
+    argv = [claude_command(), '-p', '--model', 'haiku', '--system-prompt', system, '--tools', '', '--strict-mcp-config',
+            '--setting-sources', '', '--disable-slash-commands', '--no-session-persistence',
+            '--output-format', 'text']
+    try:
+        result = subprocess.run(argv, input=prompt, text=True, encoding='utf-8', errors='replace',
+                                capture_output=True, cwd=folder, env=env, timeout=75)
+    except FileNotFoundError:
+        raise ValueError('Claude Code unavailable: install it and sign in')
+    if result.returncode:
+        raise ValueError('Claude Code unavailable: check its login or retry')
+    lines = [x.strip() for x in result.stdout.strip().splitlines() if x.strip()]
+    return lines[-1] if lines else ''
+
+
 def generate(data):
     if 'text' not in data:
         # Read the diff here rather than receive it in argv (Windows limits a
@@ -106,6 +137,13 @@ def generate(data):
         # No project/global MCP, hooks, memory or inherited terminal identity.
         env = {k: v for k, v in os.environ.items()
                if not k.startswith(('HERDR_', 'HC_', 'CODEX_THREAD', 'CODEX_TURN'))}
+        pattern = r'(?:fix|feat|perf|refactor|docs|test|style|build|ci|revert|chore)(?:\([a-z0-9][a-z0-9._/-]*\))?!?: \S[^\r\n]*'
+        if not shutil.which(codex_command()) and claude_command():
+            env = {k: v for k, v in env.items() if k not in ('CLAUDECODE', 'CLAUDE_CODE_ENTRYPOINT')}
+            subject = run_claude(prompt, folder, env)
+            if not re.fullmatch(pattern, subject) or len(subject) > 100 or re.search(r'[\x00-\x1f]', subject) or subject.endswith('.'):
+                raise ValueError('Claude Code returned an invalid commit subject; retry')
+            return {'message': subject}
         argv = [codex_command(), 'exec', '--model', 'gpt-6-luna', '--ignore-user-config', '--ephemeral', '--sandbox', 'read-only',
                 '--skip-git-repo-check', '--color', 'never', '-C', folder,
                 '--disable', 'shell_tool', '--disable', 'apps', '--disable', 'hooks',
@@ -120,7 +158,6 @@ def generate(data):
         if result.returncode or not output.exists():
             raise ValueError('Codex unavailable: check CLI login or retry')
         subject = output.read_text(encoding='utf-8').strip()
-        pattern = r'(?:fix|feat|perf|refactor|docs|test|style|build|ci|revert|chore)(?:\([a-z0-9][a-z0-9._/-]*\))?!?: \S[^\r\n]*'
         if not re.fullmatch(pattern, subject) or len(subject) > 100 or re.search(r'[\x00-\x1f]', subject) or subject.endswith('.'):
             raise ValueError('Codex returned an invalid commit subject; retry')
         return {'message': subject}
