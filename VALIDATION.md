@@ -31,8 +31,11 @@ Python 3.12 and Node.js 26.8.1.
   for a test repository and for this repository's own change.
 - The Claude status line bridge round trip: sample status line input, the cache file
   and `limits.py` output, including a window whose reset time had passed.
-- Not checked yet: a hands-on walkthrough of the panels in the Herdr window on Linux,
-  Wayland, GNOME and KDE, and Codex on Linux (not installed on the test machine).
+- In the Herdr window on this machine, after `layout.switch --name PA-Advanced`:
+  the layout loaded and the person using it reported the panels working.
+  This is a general report, not a per-feature checklist.
+- Not checked yet: Wayland, GNOME and KDE, and Codex on Linux (not installed on the
+  test machine).
 
 ## Release v0.7.0 (2026-11-26)
 
