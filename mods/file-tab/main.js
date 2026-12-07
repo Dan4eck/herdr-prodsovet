@@ -8,7 +8,7 @@ import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex, Editor, EditorState, InputState, Input, TextView, set_theme } from "gpui-base";
 import { props, exec, appHome, watchFolder, readTextFile, writeTextFile, theme, settings, focused, spaces, panes, run, notify, shared, setShared, nextCommand } from "herdr";
 
-import { operation, isLocked, activeDocuments, workspace, fileGlyph, basename, parent, samePath, native, isWindowsPath, tilde, onMac, openExternal, shortcut } from "./filesystem.js";
+import { operation, isLocked, activeDocuments, workspace, fileGlyph, basename, parent, samePath, native, isWindowsPath, tilde, onMac, onLinux, python, openExternal, shortcut } from "./filesystem.js";
 import { MdPreview } from "./md-preview.js";
 
 const LANG = { ts: "js", tsx: "js", mjs: "js", cjs: "js", jsx: "js", js: "js", json: "json", jsonc: "json", md: "markdown", markdown: "markdown", py: "python", sh: "bash", zsh: "bash", yml: "yaml", yaml: "yaml", toml: "yaml", html: "html", css: "css", rs: "rust", go: "go", vue: "html", svelte: "html" };
@@ -24,12 +24,16 @@ function selectionAccent(t) {
   const bg = hex(t.background), sel = hex(t.selection);
   return "#" + bg.map((b, i) => Math.max(0, Math.min(255, Math.round(b + (sel[i] - b) / SEL_ALPHA))).toString(16).padStart(2, "0")).join("");
 }
+// `desktop`: the app's .desktop ids on Linux (deb/rpm, Flatpak, Snap).
 const OPEN_IN = [
-  { id: "code", label: "VS Code", app: "Visual Studio Code", bundle: "com.microsoft.VSCode", icon: "mods/file-tab/code.svg" },
-  { id: "obsidian", label: "Obsidian", app: "Obsidian", bundle: "md.obsidian", icon: "mods/file-tab/notes.svg" },
+  { id: "code", label: "VS Code", app: "Visual Studio Code", bundle: "com.microsoft.VSCode", icon: "mods/file-tab/code.svg",
+    desktop: ["code.desktop", "visual-studio-code.desktop", "com.visualstudio.code.desktop", "code_code.desktop", "code-oss.desktop"] },
+  { id: "obsidian", label: "Obsidian", app: "Obsidian", bundle: "md.obsidian", icon: "mods/file-tab/notes.svg",
+    desktop: ["obsidian.desktop", "md.obsidian.Obsidian.desktop", "obsidian_obsidian.desktop"] },
 ];
 // The real app icons are not shipped: each is read from the app installed on
-// this Mac and converted once to a PNG in this mod's folder (app-icons/).
+// this Mac and converted once to a PNG in this mod's folder (app-icons/). On
+// Linux app-icon.py copies the PNG its .desktop entry names from the icon theme.
 // Without the app (or on failure) the neutral badge stays.
 const APP_ICONS = "mods/file-tab/app-icons";
 const ICON_SCRIPT = `set -e
@@ -44,7 +48,17 @@ mkdir -p "$(dirname "$3")"
 [ "$3" -nt "$src" ] || sips -s format png -Z 64 "$src" --out "$3" >/dev/null`;
 let appIcons = null;
 function loadAppIcons() {
-  // Converting app icons needs macOS tools; elsewhere the neutral badges stay.
+  if (onLinux()) {
+    appIcons ??= Promise.all(OPEN_IN.map(async (a) => {
+      const rel = `${APP_ICONS}/${a.id}.png`;
+      const r = await python([`${appHome()}/mods/file-tab/app-icon.py`, `${appHome()}/${rel}`, ...a.desktop], { timeout: 15000 }).catch(() => null);
+      let found = false;
+      try { found = r?.code === 0 && JSON.parse(r.stdout).icon === true; } catch {}
+      return [a.id, found ? rel : null];
+    })).then(Object.fromEntries);
+    return appIcons;
+  }
+  // Converting app icons needs macOS tools; on Windows the neutral badges stay.
   if (!onMac()) return Promise.resolve({});
   appIcons ??= Promise.all(OPEN_IN.map(async (a) => {
     const rel = `${APP_ICONS}/${a.id}.png`;
@@ -315,8 +329,9 @@ export default class FileTab extends View {
   async openIn(a) {
     let r;
     if (!onMac()) {
-      // Both apps register a link handler on Windows: vscode://file/C:/x.md, obsidian://open?path=...
-      const link = a.id === "obsidian" ? `obsidian://open?path=${encodeURIComponent(this.file)}` : `vscode://file/${encodeURI(native(this.file).replace(/\\/g, "/"))}`;
+      // Both apps register a link handler on Windows and Linux (xdg-open):
+      // vscode://file/C:/x.md or vscode://file/home/x.md, obsidian://open?path=...
+      const link = a.id === "obsidian" ? `obsidian://open?path=${encodeURIComponent(this.file)}` : `vscode://file/${encodeURI(native(this.file).replace(/\\/g, "/").replace(/^\/+/, ""))}`;
       try { await openExternal(link); }
       catch (e) { notify({ title: L(`Could not open in ${a.label}`, `Не открылось в ${a.label}`), body: String(e.message ?? e), level: "error" }); }
       return;
@@ -340,10 +355,10 @@ export default class FileTab extends View {
     }
   }
 
-  // Markdown preview. On macOS the pictures are drawn too (relative paths, ~/, file://, https://).
+  // Markdown preview. On macOS and Linux the pictures are drawn too (relative paths, ~/, file://, https://).
   markdownPreview(cx) {
     const text = this.code.value();
-    if (!onMac(this.on) || isWindowsPath(this.file)) return TextView.markdown("ft-md-view", text);
+    if (!(onMac(this.on) || onLinux(this.on)) || isWindowsPath(this.file)) return TextView.markdown("ft-md-view", text);
     const dir = this.file.slice(0, this.file.lastIndexOf("/")) || "/";
     if (!this.mdp || this.mdp.dir !== dir) this.mdp = new MdPreview(dir, this.on);
     return this.mdp.render(text, cx);

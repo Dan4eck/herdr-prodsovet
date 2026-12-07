@@ -10,11 +10,11 @@ contact GitHub, change your active layout, install agent hooks or upload data.
 | Search | Runs `rg` and shell utilities in the workspace. Can open results or send selected text/path to the focused agent via terminal input and clipboard. |
 | Clipboard actions | Use `pbcopy`/`pbpaste`; temporary clipboard replacement/restoration is possible when sending text to an agent. |
 | Tabs / agents | Read Herdr space/terminal/agent metadata and Git repository identity; persist project associations and fold state locally; user actions can launch terminals/agents or close tabs. Focused agent may change pane styling in this layout. A sub-agent's menu can give it a pane, send it back or stop it (`terminal.keep`/`park`/`kill`) after explicit user actions. A Claude Code turn that ends with background shells plays Herdr's done sound and posts a local notification. |
-| Antigravity session titles (macOS) | For live local Antigravity processes, matches the foreground PID to its open conversation lock with `lsof`, reads that conversation’s title from the local SQLite summary store, and shares the display name between Herdr panels. |
+| Antigravity session titles (macOS, Linux) | For live local Antigravity processes, matches the foreground PID to its open conversation lock with `lsof`, reads that conversation’s title from the local SQLite summary store, and shares the display name between Herdr panels. |
 | Session fork | Reads the focused terminal via `hc`, local Codex SQLite thread IDs or Claude per-process session metadata; launches a new agent process with an explicit conversation ID. On remote spaces these commands execute there. |
 | GitHub / Issues panels | Run the user's `gh` CLI in the focused repository (on its machine for remote spaces). The GitHub panel only reads. The Issues panel reads issues, labels and the login, and after explicit user actions creates, edits, comments on, closes or reopens issues, changes labels and assigns or unassigns the user. Nothing runs in the background except list refreshes. |
-| Commit suggestions | Reads local Git status and diffs, including untracked text files. Sends bounded excerpts through the user's Codex CLI/account for an automatic suggested subject, only while the Changes panel is on screen and the window is in front. Uses an ephemeral read-only session without user configuration or hooks. The result fills the message input automatically; only Enter/Commit stages all changes and commits. Remote repositories use manual messages. |
-| Claude limits (opt-in) | Runs macOS `security` to read Claude Code's OAuth token from Keychain. Sends that token as an Authorization header only to Anthropic's HTTPS usage endpoint. Prints only limit values or error class names, not tokens. |
+| Commit suggestions | Reads local Git status and diffs, including untracked text files. Sends bounded excerpts through the user's Codex CLI/account for an automatic suggested subject, only while the Changes panel is on screen and the window is in front. Uses an ephemeral read-only session without user configuration or hooks. Without Codex, the same excerpts go to Anthropic through the user's Claude Code sign-in: one `claude -p` run with Haiku, its own short system prompt, no tools (`--tools ""`), no MCP servers (`--strict-mcp-config`), no user or project settings and so no hooks (`--setting-sources ""`), no slash commands or skills, no saved session, in an empty temporary folder. The result fills the message input automatically; only Enter/Commit stages all changes and commits. Remote repositories use manual messages. |
+| Claude limits (opt-in) | First reads `~/.cache/herdr-prodsovet/claude-limits.json`, written by `claude-statusline.py` from the numbers Claude Code gives its own status line (below); no token, no network. Without that file, on macOS only: runs macOS `security` to read Claude Code's OAuth token from Keychain. Sends that token as an Authorization header only to Anthropic's HTTPS usage endpoint. Prints only limit values or error class names, not tokens. |
 | Codex limits (opt-in) | Reads up to 15 recent local session JSONL files for `rate_limits`. No network request. Supports `CODEX_HOME`. |
 | Antigravity limits (opt-in) | Runs the installed Antigravity CLI (`agy -p /usage --output-format json`) in an empty temporary folder to read Gemini 5-hour and weekly quota windows. Does not read Antigravity credentials directly. |
 
@@ -29,19 +29,52 @@ contact GitHub, change your active layout, install agent hooks or upload data.
 | Search | Runs `rg` directly (no `sh`/`head`); the first 400 result lines are kept. |
 | Session fork | Finds Herdr's core as `hc` or `herdr-core` (PATH, then `%LOCALAPPDATA%\Programs\herdr-core`). npm installs of Claude Code and Codex are accepted when they run as `node.exe`, with Herdr's agent status as the deciding check. |
 | Commit suggestions | Same as macOS; the helper reads the diff itself instead of receiving it in argv (Windows limits a command line to 32,767 characters). `codex` is found through PATH (`codex.cmd` for npm installs). |
-| Limits | Codex and Antigravity. The Claude source is not ported to Windows (below). |
+| Limits | `--with-limits` turns on Codex and Antigravity. The Keychain Claude source is not ported to Windows (below); the status line source works when `claude` is set to `true` in `limits.local.json`. |
 
-### Why Claude limits are macOS-only
+### On Linux
 
-The Claude limit source reads Claude Code's OAuth token from the macOS Keychain
+| Component | Access / side effects |
+|---|---|
+| Python | `python3`. |
+| File manager | `file-ops.py` renames with `renameat2` and `RENAME_NOREPLACE` (an existing name fails in the kernel, like `RENAME_EXCL`; a file system without it gets a checked rename). Moves items to the desktop Trash with `gio trash`, else `trash-put` (trash-cli), else `kioclient move … trash:/`; the item can be restored from the Trash. |
+| Clipboard, open, reveal | `system.py` reads and writes clipboard text with `wl-copy`/`wl-paste` (Wayland first when `WAYLAND_DISPLAY` is set), `xclip` or `xsel`. Opens files and links with `xdg-open`, started detached. Shows an item in the file manager through the freedesktop D-Bus call `org.freedesktop.FileManager1.ShowItems` (`dbus-send`; Nautilus, Nemo, Dolphin, Caja, Thunar), else opens its folder with `xdg-open`. It never runs a shell string. Programs, scripts, executable files and launchers (`.desktop`, `.AppImage`, `.sh`, `.py`, `.jar`, `.deb`, …) are refused instead of opened; links are limited to `http(s)://`, `vscode://` and `obsidian://`. |
+| File editor | "Open in" opens `vscode://file/…` and `obsidian://open?path=…` links. For the real icons `app-icon.py` finds the app's `.desktop` entry in the XDG application folders (Flatpak and Snap exports included), reads its `Icon=` and copies that PNG from the hicolor theme or `pixmaps` into `mods/file-tab/app-icons/` (removed on uninstall); no conversion. Picture sizes in the Markdown preview are read from file headers by `image-size.py`. |
+| Search | Same as macOS: `rg` and shell utilities in the workspace. |
+| Session fork | Same as macOS: `hc` and Claude Code's `~/.claude/sessions/<pid>.json`. npm installs of Claude Code and Codex are accepted when they run as `node`, and a native Claude Code started by its versioned path (`~/.local/share/claude/versions/<x.y.z>`), with Herdr's agent status as the deciding check. |
+| Antigravity session titles | For the user's own live `agy` processes, reads their open conversation locks from `/proc/<pid>/fd` instead of `lsof`, then the title from the local SQLite summary store, as on macOS. |
+| Commit suggestions | Same as macOS: Codex when installed, else Claude Code (above). |
+| Limits | `--with-limits` turns on Claude (status line file only, below), Codex and Antigravity. No token is read on Linux. |
+
+### Claude limits through the status line
+
+Claude Code itself hands its status line command the subscriber's usage limits
+(`rate_limits`: `five_hour` and `seven_day`, the numbers `/usage` shows). To show
+them in Herdr, add to `~/.claude/settings.json`:
+
+```json
+"statusLine": {"type": "command", "command": "python3 ~/.config/herdr-app/mods/prodsovet/claude-statusline.py"}
+```
+
+`claude-statusline.py` keeps the latest numbers in
+`~/.cache/herdr-prodsovet/claude-limits.json` (`$XDG_CACHE_HOME` if set) and prints
+`Model · 5h N% · 7d N%` as Claude Code's status line. `limits.py` reads that file
+first on every system; a window whose reset time has passed shows zero. No token is
+read and nothing is sent anywhere. The numbers update only while a Claude Code
+session runs. Removing the `statusLine` entry stops it; the installer does not
+change Claude Code's settings.
+
+### Why the Claude token source is macOS-only
+
+The Keychain Claude limit source reads Claude Code's OAuth token from the macOS Keychain
 and calls Anthropic's usage endpoint with it from this package's script.
 Anthropic's [Claude Code legal and compliance page](https://code.claude.com/docs/en/legal-and-compliance)
 describes subscription OAuth as meant for Claude Code and Anthropic's own apps,
 and says other developers may not collect or intermediate Claude.ai credentials
 or session tokens. Running the unmodified Claude Code inside Herdr is ordinary
-use; reading its token from another program is not. The Windows port therefore
-leaves this source out, and `--with-limits` enables only the local Codex and
-Antigravity CLI sources there. On macOS it stays opt-in, as before.
+use; reading its token from another program is not. The Windows and Linux ports
+therefore leave this source out. On macOS it stays opt-in, as before, and is used
+only when the status line file is absent. The status line source above needs no
+token and works on every system.
 
 There is no project telemetry, external upload endpoint or bundled credential.
 Agents launched by the user retain their own normal network behavior. Herdr
@@ -60,8 +93,11 @@ to the planned and applied install commands. After installation, alternatively
 copy `mods/prodsovet/limits.example.json` to `limits.local.json` in the **installed**
 mod folder and set `claude`, `codex`, and/or `antigravity` to `true`.
 
-Claude reads your own `Claude Code-credentials` Keychain item and uses its OAuth
-token only against `https://api.anthropic.com/api/oauth/usage`. Codex reads recent
+Claude first reads the status line file above. Without it, on macOS only, it reads
+your own `Claude Code-credentials` Keychain item and uses its OAuth token only against
+`https://api.anthropic.com/api/oauth/usage`. With `--with-limits`, Linux enables
+`claude` (status line file only), `codex` and `antigravity`; Windows enables `codex`
+and `antigravity`. Codex reads recent
 local session logs under `CODEX_HOME` (default `~/.codex`). Antigravity runs
 `agy -p /usage --output-format json` using your installed, signed-in Antigravity CLI.
 This is best-effort,

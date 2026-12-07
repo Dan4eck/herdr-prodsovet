@@ -12,15 +12,16 @@ beside the terminal. The interface is in English, with Russian one click away.
 
 ## Install
 
-You need macOS, Herdr (opened at least once), Git, `python3` and `rg`
-(`brew install ripgrep`). The GitHub and Issues panels also use `gh`. Give this to your
-agent:
+You need macOS, Windows or Linux, Herdr (opened at least once), Git, `python3` and `rg`
+(`brew install ripgrep`). The GitHub and Issues panels also use `gh`. On Linux also a
+clipboard program (`xclip` or `xsel` on X11, `wl-clipboard` on Wayland), `gio` and
+`xdg-open`. Give this to your agent:
 
 ```text
 Install the Herdr layout PA-Advanced from https://github.com/Dan4eck/herdr-prodsovet
 at tag v0.7.0. Clone that tag, read ACCESS.md and tell me what the mods run and read.
-Run `python3 install.py` on macOS or `py install.py` on Windows (a dry run, it writes
-nothing) and show me the plan. After I agree, run it again with --apply, without
+Run `python3 install.py` on macOS and Linux or `py install.py` on Windows (a dry run,
+it writes nothing) and show me the plan. After I agree, run it again with --apply, without
 --with-limits. If a name or a key is already taken, stop and ask me. Then run
 `herdr-app check` on each of the five installed mods and switch with:
 herdr-app do layout.switch --name PA-Advanced
@@ -31,7 +32,7 @@ the moving `main` branch, and copying the layouts and mods by hand leaves out th
 the thumbnails, the keys and the update receipt.
 
 <details>
-<summary>By hand, and Windows</summary>
+<summary>By hand, Windows and Linux</summary>
 
 macOS:
 
@@ -57,6 +58,22 @@ herdr-app do layout.switch --name PA-Advanced
 
 The Windows port has been there since v0.5.0, but v0.7.0 itself was not run natively on
 Windows. Reports are welcome in [Issues](https://github.com/Dan4eck/herdr-prodsovet/issues).
+
+Linux, from the first release after v0.7.0 (on Debian, Ubuntu and Mint; other systems
+need the same programs from their own packages):
+
+```sh
+sudo apt install git ripgrep xclip   # wl-clipboard instead of xclip on Wayland
+git clone https://github.com/Dan4eck/herdr-prodsovet
+cd herdr-prodsovet
+git checkout vX.Y.Z                  # the release tag
+python3 install.py --apply
+herdr-app do layout.switch --name PA-Advanced
+```
+
+`gio` (package `libglib2.0-bin`) and `xdg-open` (`xdg-utils`) come with most desktops;
+the installer names anything missing. The Linux port was tested on Linux Mint 22.3 with
+Cinnamon on X11, Herdr App 0.1.20 and Core 0.1.23; Wayland, GNOME and KDE were not run.
 
 </details>
 
@@ -86,15 +103,18 @@ unsaved edits.
 **Changes, GitHub and Issues.** Review and commit, see the branch, its pull request and
 workflows, and read, create and edit issues through your `gh`. While Changes is on screen
 it suggests a commit subject by itself: this runs your own Codex CLI, if it is
-installed, and sends excerpts of the diff through your Codex account. Nothing is committed until you press Enter or Commit.
+installed, and sends excerpts of the diff through your Codex account. Without Codex it
+runs your Claude Code once (`claude -p` with Haiku, no tools) and sends them through your
+Claude account. Nothing is committed until you press Enter or Commit.
 
 **Fork a conversation.** `Cmd+Shift+F` opens a fork of the focused Claude Code or Codex
 conversation in a new tab; the original stays where it is. Codex needs
-`/title thread-id thread-name project-name` once: see [RECIPE.md](RECIPE.md).
+`/title thread-id thread-name project-name` once: see [RECIPE.md](RECIPE.md). On Linux
+the fork was checked with Claude Code; Codex was not run there.
 
 ## Keys
 
-| macOS | Windows | Does |
+| macOS | Windows, Linux | Does |
 |---|---|---|
 | `Cmd+N` | `Ctrl+Shift+N` | open a project |
 | `Cmd+P` | `Ctrl+Shift+K` | pick a session |
@@ -103,15 +123,18 @@ conversation in a new tab; the original stays where it is. Codex needs
 | `Cmd+Shift+F` | `Ctrl+Shift+Y` | fork the conversation |
 | `Cmd+S` | `Ctrl+S` | save in the editor |
 
-The file tree and search keys are in `keys.json` and `keys.windows.json`.
+Linux has no `Ctrl+T`, which shells and fzf use in the terminal: a new terminal is
+`Ctrl+Shift+T` there. The file tree and search keys are in `keys.json`,
+`keys.windows.json` and `keys.linux.json`.
 
 ## Privacy
 
 Mods run programs and work with your files. [ACCESS.md](ACCESS.md) lists what each one
 reads, runs and sends. There is no telemetry. The status bar's usage limits are off by
-default. They cover Claude, Codex and Antigravity; on macOS the Claude source reads
-Claude Code's token from your Keychain and the Antigravity source runs your `agy`, so
-read ACCESS.md before turning them on.
+default. They cover Claude, Codex and Antigravity. Claude's numbers can come from Claude Code's
+own status line, with no token, on every system; without it, on macOS only, the Claude
+source reads Claude Code's token from your Keychain. The Antigravity source runs your
+`agy`. Read ACCESS.md before turning them on.
 
 ## PA-Light
 

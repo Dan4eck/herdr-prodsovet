@@ -1,11 +1,17 @@
-"""Windows system actions for the ProdAdvice mods: clipboard text, opening a
-file or link, showing a file in Explorer. JSON request in argv[1], one JSON
-line out. Uses the Windows API directly and never runs a shell string.
+"""Windows and Linux system actions for the ProdAdvice mods: clipboard text,
+opening a file or link, showing a file in the file manager. JSON request in
+argv[1], one JSON line out. Never runs a shell string.
+Windows uses the Windows API directly. Linux uses the desktop's own programs:
+wl-clipboard, xclip or xsel for the clipboard, xdg-open, and the freedesktop
+FileManager1 D-Bus interface (Nautilus, Nemo, Dolphin, Caja, Thunar).
 macOS does these with pbcopy, pbpaste and open, so nothing here runs there."""
 import json
 import os
+import shutil
+import subprocess
 import sys
 import time
+from pathlib import Path
 
 CF_UNICODETEXT = 13
 GMEM_MOVEABLE = 0x0002
@@ -138,22 +144,107 @@ def reveal(value):
         raise ValueError(f'Проводник не открылся (код {result & 0xFFFFFFFF:#x})')
 
 
+# ── Linux ──
+# Opening these with xdg-open could run them (a .desktop launcher, an AppImage,
+# a script with a handler) rather than show them.
+LINUX_RUNNABLE = {'.desktop', '.appimage', '.run', '.bin', '.sh', '.bash', '.zsh', '.fish', '.csh', '.ksh',
+                  '.py', '.pyw', '.pl', '.rb', '.php', '.jar', '.exe', '.msi', '.bat', '.cmd', '.ps1',
+                  '.deb', '.rpm', '.snap', '.flatpak', '.flatpakref', '.flatpakrepo'}
+NO_CLIPBOARD = 'Нужна программа для буфера обмена: sudo apt install xclip (X11) или wl-clipboard (Wayland)'
+
+
+def clipboard_programs(write):
+    """Commands for the session's clipboard, the session's own kind first."""
+    wayland = [['wl-copy'] if write else ['wl-paste', '--no-newline']]
+    x11 = [['xclip', '-selection', 'clipboard', '-in' if write else '-out'],
+           ['xsel', '--clipboard', '--input' if write else '--output']]
+    order = wayland + x11 if os.environ.get('WAYLAND_DISPLAY') else x11 + wayland
+    return [c for c in order if shutil.which(c[0])]
+
+
+def linux_clipboard_get():
+    for command in clipboard_programs(False):
+        try:
+            r = subprocess.run(command, stdin=subprocess.DEVNULL, capture_output=True, timeout=5)
+        except (OSError, subprocess.TimeoutExpired):
+            continue
+        if r.returncode == 0:
+            return r.stdout.decode('utf-8', 'replace')
+    return None
+
+
+def linux_clipboard_set(text):
+    if not isinstance(text, str):
+        raise ValueError('Нужен текст')
+    commands = clipboard_programs(True)
+    if not commands:
+        raise ValueError(NO_CLIPBOARD)
+    for command in commands:
+        # xclip, xsel and wl-copy stay behind to serve the clipboard: give them
+        # no pipe to hold, or this script would wait for them.
+        try:
+            r = subprocess.run(command, input=text.encode('utf-8'), stdout=subprocess.DEVNULL,
+                               stderr=subprocess.DEVNULL, timeout=5)
+        except (OSError, subprocess.TimeoutExpired):
+            continue
+        if r.returncode == 0:
+            return
+    raise ValueError('Не удалось записать буфер обмена')
+
+
+def detached(command):
+    """Starts a desktop program without waiting for it or tying it to Herdr."""
+    subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                     start_new_session=True)
+
+
+def linux_open(target):
+    if not isinstance(target, str) or '\0' in target:
+        raise ValueError('Нечего открывать')
+    if not shutil.which('xdg-open'):
+        raise ValueError('Нужен xdg-open: sudo apt install xdg-utils')
+    if target.lower().startswith(LINKS):
+        detached(['xdg-open', target])
+        return
+    path = local_path(target)
+    if not os.path.isdir(path) and (os.path.splitext(path)[1].lower() in LINUX_RUNNABLE or os.access(path, os.X_OK)):
+        raise ValueError('Программы и скрипты не запускаются отсюда. Используйте «Показать в папке».')
+    detached(['xdg-open', path])
+
+
+def linux_reveal(value):
+    """The file manager with the item selected, through the freedesktop
+    FileManager1 interface; without it, the folder that holds the item."""
+    path = local_path(value)
+    if shutil.which('dbus-send'):
+        r = subprocess.run(['dbus-send', '--session', '--print-reply', '--dest=org.freedesktop.FileManager1',
+                            '--type=method_call', '/org/freedesktop/FileManager1',
+                            'org.freedesktop.FileManager1.ShowItems', 'array:string:' + Path(path).as_uri(), 'string:'],
+                           stdin=subprocess.DEVNULL, capture_output=True, timeout=10)
+        if r.returncode == 0:
+            return
+    if not shutil.which('xdg-open'):
+        raise ValueError('Нужен xdg-open: sudo apt install xdg-utils')
+    detached(['xdg-open', path if os.path.isdir(path) else os.path.dirname(path)])
+
+
 def run(request):
+    linux = sys.platform.startswith('linux')
     action = request.get('action')
     if action == 'clipboard-get':
-        return {'text': clipboard_get()}
+        return {'text': linux_clipboard_get() if linux else clipboard_get()}
     if action == 'clipboard-set':
         delay = request.get('delay') or 0
         if not isinstance(delay, (int, float)) or not 0 <= delay <= 10:
             raise ValueError('Неверная задержка')
         time.sleep(delay)
-        clipboard_set(request.get('text'))
+        (linux_clipboard_set if linux else clipboard_set)(request.get('text'))
         return {}
     if action == 'open':
-        open_target(request.get('target'))
+        (linux_open if linux else open_target)(request.get('target'))
         return {}
     if action == 'reveal':
-        reveal(request.get('path'))
+        (linux_reveal if linux else reveal)(request.get('path'))
         return {}
     raise ValueError('Неизвестное действие')
 
@@ -162,8 +253,8 @@ def main():
     # The answer carries Russian text; Herdr reads it as UTF-8.
     sys.stdout.reconfigure(encoding='utf-8')
     try:
-        if sys.platform != 'win32':
-            raise ValueError('system.py нужен только на Windows')
+        if sys.platform != 'win32' and not sys.platform.startswith('linux'):
+            raise ValueError('system.py нужен только на Windows и Linux')
         print(json.dumps(run(json.loads(sys.argv[1])), ensure_ascii=False))
     except Exception as error:
         print(json.dumps({'error': str(error)}, ensure_ascii=False))

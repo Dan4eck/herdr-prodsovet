@@ -112,9 +112,23 @@ accept `\`, drive letters and UNC roots and compare Windows paths without case).
 Local Windows actions go through mods/my-files/system.py (clipboard, open,
 Explorer; Windows API through ctypes) and file-ops.py (os.rename without
 replace, Recycle Bin through SHFileOperationW). Other machines (`on`) stay Unix.
-Keys come from keys.windows.json. Python runs as `py -3 -X utf8`. Claude limits
-are macOS-only (ACCESS.md says why). filesystem.js is also copied into
-session_fork, which needs python().
+Keys come from keys.windows.json. Python runs as `py -3 -X utf8`. The Claude
+Keychain token source is macOS-only (ACCESS.md says why). filesystem.js is also
+copied into session_fork, which needs python().
+
+Linux: the same mods, a third branch of that platform layer (onLinux()).
+system.py does clipboard (wl-clipboard, xclip or xsel), open (xdg-open,
+detached) and reveal (D-Bus org.freedesktop.FileManager1, else the folder);
+file-ops.py renames with renameat2(RENAME_NOREPLACE) and moves to the Trash
+with gio (else trash-cli or kioclient). Keys come from keys.linux.json (the
+Windows keys without Ctrl+T). Antigravity titles read /proc/<pid>/fd instead
+of lsof. file-tab finds app icons through .desktop files (app-icon.py) and
+picture sizes through image-size.py instead of sips.
+
+Claude limits on every system: claude-statusline.py, set as Claude Code's
+status line, keeps the rate_limits Claude Code hands it in
+~/.cache/herdr-prodsovet/claude-limits.json; limits.py reads that first.
+Commit subjects: Codex when installed, else Claude Code's print mode.
 
 Programs: Python 3, hc, rg, Git, shell utilities, macOS open/pbcopy/pbpaste/trash;
 security only for opted-in Claude limits and `agy` only for opted-in Antigravity limits; on macOS `lsof` and SQLite for

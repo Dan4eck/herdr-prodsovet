@@ -13,8 +13,9 @@ for path in ROOT.rglob('*.json'):
     if '.git' not in path.parts:
         json.loads(read(path))
 # Both key files bind the same commands in the same sections.
-mac_keys, windows_keys = (json.loads(read(ROOT / name)) for name in ('keys.json', 'keys.windows.json'))
+mac_keys, windows_keys, linux_keys = (json.loads(read(ROOT / name)) for name in ('keys.json', 'keys.windows.json', 'keys.linux.json'))
 assert {s: sorted(set(b.values())) for s, b in mac_keys.items()} == {s: sorted(set(b.values())) for s, b in windows_keys.items()}, 'keys.json and keys.windows.json bind different commands'
+assert {s: sorted(set(b.values())) for s, b in linux_keys.items()} == {s: sorted(set(b.values())) for s, b in windows_keys.items()}, 'keys.linux.json and keys.windows.json bind different commands'
 canonical = read(ROOT / 'mods/my-files/filesystem.js')
 for mod in ('file-tab', 'find', 'prodsovet', 'session_fork'):
     assert read(ROOT / f'mods/{mod}/filesystem.js').split('\n', 1)[1] == canonical, mod + ': shared API copy drifted'
@@ -40,6 +41,6 @@ for path in ROOT.rglob('*'):
                 assert path.parent.resolve() in dest.parents and dest.is_file(), f'Invalid import: {path}: {ref}'
 print('Package structure, JSON, module copies and privacy scan: PASS', flush=True)
 subprocess.run([sys.executable, '-B', '-m', 'unittest', 'discover', '-s', 'tests', '-p', 'test_*.py'], cwd=ROOT, check=True)
-for name in ('test_herdr_files.mjs', 'test_herdr_files_windows.mjs', 'test_herdr_files_ui.mjs', 'test_appearance.mjs', 'test_commit_suggestion.mjs', 'test_projects.mjs', 'test_md_blocks.mjs', 'test_issues.mjs'):
+for name in ('test_herdr_files.mjs', 'test_herdr_files_windows.mjs', 'test_herdr_files_ui.mjs', 'test_appearance.mjs', 'test_commit_suggestion.mjs', 'test_projects.mjs', 'test_md_blocks.mjs', 'test_issues.mjs', 'test_file_tab_linux.mjs'):
     subprocess.run(['node','--experimental-vm-modules',str(ROOT/'tests'/name)], cwd=ROOT, check=True)
 print('All package checks passed.')

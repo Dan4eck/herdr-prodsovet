@@ -3,7 +3,7 @@
 import { View, div, svg } from "gpui-kit";
 import { h_flex, v_flex, Input, InputState } from "gpui-base";
 import { spaces, machines, knownAgents, pickFolder, exec, run, theme, props, closeOverlay, shared, setShared, home } from "herdr";
-import { workspace, isAbsolute, localOperation, onWindows, thisComputer } from "./filesystem.js";
+import { workspace, isAbsolute, localOperation, onWindows, onMac, thisComputer } from "./filesystem.js";
 import { inspectCheckout, pathKey, leaf } from "./project-model.js";
 import { preferredSpace } from "./project-context.js";
 import { L, radius, appearance, fontSize } from "./appearance.js";
@@ -158,7 +158,7 @@ export default class OpenProject extends View {
     const canOpen = idle && Boolean(this.path.trim()) && (!this.loading || this.choice === "terminal");
 
     const local = !this.on;
-    const browseLabel = this.picking ? L("Waiting…", "Жду…") : onWindows() ? L("Choose…", "Выбрать…") : L("Finder…", "Finder…");
+    const browseLabel = this.picking ? L("Waiting…", "Жду…") : onMac() ? L("Finder…", "Finder…") : L("Choose…", "Выбрать…");
     const folder = v_flex().gap(6)
       .child(h_flex().gap(6).items_center()
         .child(h_flex().flex_1().min_w(0).h(38).px(10).gap(8).items_center().rounded(radius(6)).border_1().border_color(t.input).bg(t.background)

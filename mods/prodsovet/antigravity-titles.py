@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Read titles for local agy processes from their open conversation locks."""
+"""Read titles for local agy processes from their open conversation locks (macOS and Linux)."""
 import json
+import os
 from pathlib import Path
 import sqlite3
 import subprocess
@@ -8,28 +9,47 @@ import sys
 from uuid import UUID
 
 
-def titles(pids, directory):
-    presence = directory / "presence"
-    if not pids or not presence.is_dir():
-        return {}
+def open_files(pids, presence):
+    """(pid, path) for each file a process holds open. Linux reads /proc/<pid>/fd
+    directly (only your own processes are readable there); macOS asks lsof."""
+    if sys.platform.startswith("linux"):
+        for pid in pids:
+            folder = Path("/proc") / pid / "fd"
+            try:
+                fds = list(folder.iterdir())
+            except OSError:
+                continue
+            for fd in fds:
+                try:
+                    yield pid, Path(os.readlink(fd))
+                except OSError:
+                    continue
+        return
     files = subprocess.run(
         ["/usr/sbin/lsof", "-nP", "-a", "-p", ",".join(pids), "+d", str(presence), "-Fpn"],
         capture_output=True, text=True, timeout=3,
     )
-    locks = {}
     pid = None
     for line in files.stdout.splitlines():
         if line.startswith("p"):
             pid = line[1:]
         elif line.startswith("n") and pid in pids:
-            path = Path(line[1:])
-            if path.parent != presence or path.suffix != ".lock":
-                continue
-            try:
-                conversation = str(UUID(path.stem))
-            except ValueError:
-                continue
-            locks.setdefault(pid, set()).add(conversation)
+            yield pid, Path(line[1:])
+
+
+def titles(pids, directory):
+    presence = directory / "presence"
+    if not pids or not presence.is_dir():
+        return {}
+    locks = {}
+    for pid, path in open_files(pids, presence):
+        if path.parent != presence or path.suffix != ".lock":
+            continue
+        try:
+            conversation = str(UUID(path.stem))
+        except ValueError:
+            continue
+        locks.setdefault(pid, set()).add(conversation)
 
     result = {}
     db = directory / "conversation_summaries.db"

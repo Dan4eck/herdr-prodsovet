@@ -3,14 +3,16 @@ import { spaces, panes, focused, home, shared, setShared, exec, appHome, run, op
 import { L, style } from "./appearance.js";
 
 // ── Platform ──
-// macOS keeps its own programs (pbcopy, open, trash). On Windows the same
-// actions go through mods/my-files/system.py and file-ops.py. Commands on
+// macOS keeps its own programs (pbcopy, open, trash). On Windows and Linux the
+// same actions go through mods/my-files/system.py and file-ops.py. Commands on
 // another machine (`on`) are Unix commands, as before.
 export const onWindows = (on = null) => !on && window()?.platform === "windows";
 export const onMac = (on = null) => !on && window()?.platform === "macos";
+export const onLinux = (on = null) => !on && window()?.platform === "linux";
+const viaSystem = () => onWindows() || onLinux();
 // A shortcut as people read it on this platform: shortcut("⌘⇧O", "Ctrl+Shift+S").
 export const shortcut = (mac, pc) => onMac() ? mac : pc;
-export const thisComputer = () => onWindows() ? L("THIS PC", "ЭТОТ ПК") : L("THIS MAC", "ЭТОТ MAC");
+export const thisComputer = () => onMac() ? L("THIS MAC", "ЭТОТ MAC") : L("THIS PC", "ЭТОТ ПК");
 
 // ── Paths ──
 // Unix paths use "/". A Windows path (C:\x, \\server\share\x) may use either
@@ -83,12 +85,12 @@ async function system(request) {
 }
 // Clipboard text. `delay` (seconds) writes it later without holding a timer.
 export async function copyText(text, delay = 0) {
-  if (onWindows()) return void await system({ action: "clipboard-set", text, delay });
+  if (viaSystem()) return void await system({ action: "clipboard-set", text, delay });
   const r = await exec("sh", ["-c", `${delay ? `sleep ${Number(delay)}; ` : ""}printf %s "$1" | pbcopy`, "copy", text]);
   if (r.code) throw new Error(r.stderr);
 }
 export async function readClipboard() {
-  if (onWindows()) return (await system({ action: "clipboard-get" }).catch(() => null))?.text ?? null;
+  if (viaSystem()) return (await system({ action: "clipboard-get" }).catch(() => null))?.text ?? null;
   const r = await exec("pbpaste", []).catch(() => null);
   return r?.code === 0 ? r.stdout : null;
 }
@@ -106,11 +108,11 @@ export async function pasteInto(terminal, text, ready) {
 }
 // A local file in its default app, or a web/app link (https:, vscode:, obsidian:).
 export async function openExternal(target) {
-  if (onWindows()) return void await system({ action: "open", target });
+  if (viaSystem()) return void await system({ action: "open", target });
   const r = await exec("open", [target]);
   if (r.code) throw new Error(r.stderr);
 }
-export const revealLabel = () => onWindows() ? L("Show in Explorer", "Показать в Проводнике") : L("Reveal in Finder", "Показать в Finder");
+export const revealLabel = () => onWindows() ? L("Show in Explorer", "Показать в Проводнике") : onLinux() ? L("Show in Folder", "Показать в папке") : L("Reveal in Finder", "Показать в Finder");
 export const trashLabel = () => onWindows() ? L("Delete to Recycle Bin…", "В корзину…") : L("Move to Trash…", "В корзину…");
 
 export const fileKey = (file, on = null, space = "") => JSON.stringify([on, space, file]);
@@ -210,7 +212,7 @@ export function isLocked(file) {
 }
 export async function operation(target, name) {
   if (target.on) throw new Error(L("File changes work only on this computer for now", "Изменение файлов пока доступно только на этом компьютере"));
-  if (!onMac() && !onWindows()) throw new Error(L("These operations are set up for macOS and Windows", "Эти операции настроены для macOS и Windows"));
+  if (!onMac() && !onWindows() && !onLinux()) throw new Error(L("These operations are set up for macOS, Windows and Linux", "Эти операции настроены для macOS, Windows и Linux"));
   const action = target.action, destructive = ["rename", "move", "trash"].includes(action);
   const existing = shared("files.operation");
   if (existing && Date.now() - existing.at < 610000) throw new Error(L("Wait for the previous operation to finish", "Дождитесь завершения предыдущей операции"));
@@ -253,7 +255,7 @@ export async function paste(target, name) {
 }
 export const copyPath = path => copyText(path);
 export async function reveal(path) {
-  if (onWindows()) return void await system({ action: "reveal", path });
+  if (viaSystem()) return void await system({ action: "reveal", path });
   const r = await exec("open", ["-R", path]);
   if (r.code) throw new Error(r.stderr);
 }

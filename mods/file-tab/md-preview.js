@@ -3,11 +3,13 @@
 // TextView.markdown shows image syntax as plain text, so the preview draws text pieces with
 // TextView.markdown and pictures with image(). src may be relative to the file, absolute, ~/...,
 // file:// or https:// (downloaded once into data/md-preview). A video shows a still frame
-// (its poster, or the first seconds read by ffmpeg when installed). macOS only.
+// (its poster, or the first seconds read by ffmpeg when installed). macOS and Linux:
+// sizes come from sips on macOS, from image-size.py elsewhere.
 import { div, image } from "gpui-kit";
 import { v_flex, h_flex, TextView } from "gpui-base";
 import { exec, appHome, theme } from "herdr";
 import { fontSize, radius } from "./appearance.js";
+import { onMac, python } from "./filesystem.js";
 import { parseBlocks } from "./md-blocks.js";
 
 const OK_EXT = /\.(png|jpe?g|webp|gif|svg|avif|bmp)$/i;
@@ -79,9 +81,14 @@ export class MdPreview {
 
   async finish(dest) {
     let w = 16, h = 9;
-    const r = await exec("sips", ["-g", "pixelWidth", "-g", "pixelHeight", dest]);
-    const mw = r.stdout.match(/pixelWidth:\s*(\d+)/), mh = r.stdout.match(/pixelHeight:\s*(\d+)/);
-    if (mw && mh) { w = +mw[1]; h = +mh[1]; }
+    if (onMac()) {
+      const r = await exec("sips", ["-g", "pixelWidth", "-g", "pixelHeight", dest]);
+      const mw = r.stdout.match(/pixelWidth:\s*(\d+)/), mh = r.stdout.match(/pixelHeight:\s*(\d+)/);
+      if (mw && mh) { w = +mw[1]; h = +mh[1]; }
+    } else {
+      const r = await python([`${appHome()}/mods/file-tab/image-size.py`, dest], { timeout: 15000 }).catch(() => null);
+      try { const s = JSON.parse(r?.stdout ?? ""); if (s.w > 0 && s.h > 0) { w = s.w; h = s.h; } } catch {}
+    }
     return { rel: "data/md-preview/" + dest.split("/").pop(), w, h };
   }
 

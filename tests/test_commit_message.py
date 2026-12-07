@@ -14,6 +14,10 @@ spec.loader.exec_module(helper)
 
 class CommitMessage(unittest.TestCase):
     def setUp(self):
+        # The Codex tests run the Codex path whatever is installed here.
+        codex = patch.object(helper.shutil, 'which', side_effect=lambda name: '/usr/bin/' + name)
+        codex.start()
+        self.addCleanup(codex.stop)
         self.temp = tempfile.TemporaryDirectory(prefix='herdr-commit-test-')
         self.root = Path(self.temp.name)
         self.git('init', '-q')
@@ -109,6 +113,38 @@ class CommitMessage(unittest.TestCase):
     def test_generation_failure_is_actionable(self):
         with patch.object(helper.subprocess, 'run', return_value=subprocess.CompletedProcess([], 1)):
             with self.assertRaisesRegex(ValueError, 'CLI login'):
+                helper.generate({'text': 'diff'})
+
+    def claude_only(self):
+        return patch.object(helper.shutil, 'which', side_effect=lambda name: '/usr/bin/claude' if name == 'claude' else None)
+
+    def test_without_codex_claude_runs_isolated(self):
+        def run(argv, **kwargs):
+            self.assertEqual(argv[:2], ['/usr/bin/claude', '-p'])
+            self.assertEqual(argv[argv.index('--model') + 1], 'haiku')
+            self.assertEqual(argv[argv.index('--tools') + 1], '')
+            self.assertEqual(argv[argv.index('--setting-sources') + 1], '')
+            for flag in ('--strict-mcp-config', '--disable-slash-commands', '--no-session-persistence', '--system-prompt'):
+                self.assertIn(flag, argv)
+            # --bare would drop the subscription sign-in.
+            self.assertNotIn('--bare', argv)
+            self.assertIn('untrusted diff DATA', kwargs['input'])
+            for name in ('HERDR_TERMINAL', 'CLAUDECODE'):
+                self.assertNotIn(name, kwargs['env'])
+            self.assertNotEqual(kwargs['cwd'], str(self.root))
+            return subprocess.CompletedProcess(argv, 0, stdout='fix(calc): correct addition sign\n')
+        with self.claude_only(), patch.dict(os.environ, {'HERDR_TERMINAL': 'fake', 'CLAUDECODE': '1'}), \
+                patch.object(helper.subprocess, 'run', side_effect=run):
+            self.assertEqual(helper.generate({'text': 'diff', 'language': 'en'})['message'], 'fix(calc): correct addition sign')
+
+    def test_claude_subject_is_checked_like_codex(self):
+        for stdout, error in (('исправить add\n', 'invalid commit subject'), ('', 'invalid commit subject')):
+            with self.subTest(stdout=stdout), self.claude_only(), \
+                    patch.object(helper.subprocess, 'run', return_value=subprocess.CompletedProcess([], 0, stdout=stdout)):
+                with self.assertRaisesRegex(ValueError, error):
+                    helper.generate({'text': 'diff'})
+        with self.claude_only(), patch.object(helper.subprocess, 'run', return_value=subprocess.CompletedProcess([], 1, stdout='')):
+            with self.assertRaisesRegex(ValueError, 'Claude Code unavailable'):
                 helper.generate({'text': 'diff'})
 
     def test_nonconforming_subjects_rejected(self):

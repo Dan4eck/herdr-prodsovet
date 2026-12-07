@@ -17,7 +17,8 @@ export function conversationTitle(pane, terminal) {
 
 // One poll for all local conversations, shared by the sidebar, tab strip and pane headers.
 export function watchConversationTitles(cx) {
-  if (window()?.platform !== "macos") return;
+  // Local agy processes: lsof on macOS, /proc on Linux (antigravity-titles.py).
+  if (!["macos", "linux"].includes(window()?.platform)) return;
   let busy = false;
   const refresh = cx => {
     if (busy) return;

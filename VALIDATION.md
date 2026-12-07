@@ -1,5 +1,42 @@
 # Validation record
 
+## Unreleased: Linux port (2026-12-07)
+
+Verified on Linux Mint 22.3 (Cinnamon, X11, Nemo), Herdr App 0.1.20, Core 0.1.23,
+Python 3.12 and Node.js 26.8.1.
+
+- `python3 -B verify.py` passed. Of 68 Python tests, 62 passed and six were skipped
+  (Windows-only and macOS-only). All nine Node suites passed, including the new
+  `test_file_tab_linux.mjs`. Before the port, the file operation tests failed on Linux
+  at the platform check.
+- On this machine, without mocks: a rename onto an existing name was refused and the
+  files kept (`renameat2` with `RENAME_NOREPLACE`); a rename to a free name worked. A
+  file sent to the Trash appeared in `gio trash --list` with its original path. Without
+  a clipboard program the clipboard action named the package to install. Opening a
+  script was refused. `org.freedesktop.FileManager1` was present on the session bus.
+- The installer's dry run and apply on the real Herdr home wrote 147 files and 19 new
+  bindings with no key conflicts; the active layout was not changed. `herdr-app check`
+  passed for prodsovet, my-files, file-tab, find and session_fork. An update from the
+  working copy wrote one file.
+- The session fork resolver ran read-only against live Herdr terminals: two Claude Code
+  sessions resolved to their exact session ids and a `claude --resume <id>
+  --fork-session` command; Antigravity and Hermes terminals got the expected "pick a
+  Codex or Claude Code pane" answer. No fork was launched.
+- A live `agy` process got its conversation title from `/proc/<pid>/fd` and the
+  local summary store; ambiguous and missing locks were checked with synthetic data.
+- The VS Code (`code.desktop`, `pixmaps/vscode.png`) and Obsidian
+  (`md.obsidian.Obsidian.desktop`, hicolor 64x64) icons were found and copied
+  byte for byte, with no window opened.
+- Commit subjects through Claude Code (Haiku) came back valid in Russian and English
+  for a test repository and for this repository's own change.
+- The Claude status line bridge round trip: sample status line input, the cache file
+  and `limits.py` output, including a window whose reset time had passed.
+- In the Herdr window on this machine, after `layout.switch --name PA-Advanced`:
+  the layout loaded and the person using it reported the panels working.
+  This is a general report, not a per-feature checklist.
+- Not checked yet: Wayland, GNOME and KDE, and Codex on Linux (not installed on the
+  test machine).
+
 ## Release v0.7.0 (2026-11-26)
 
 Verified on macOS 26.5.2 (arm64), Herdr App 0.1.18, Core 0.1.22,

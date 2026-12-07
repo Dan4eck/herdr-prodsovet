@@ -6,6 +6,20 @@ committed; the release moves it under the new version.
 
 ## Unreleased
 
+- Linux support, tested on Linux Mint 22.3 (Cinnamon, X11) with Herdr App 0.1.20. The installer accepts Linux,
+  names missing programs and merges `keys.linux.json` (the Windows keys without `Ctrl+T`, which shells and fzf use).
+  Clipboard through `wl-clipboard`, `xclip` or `xsel`; files open with `xdg-open` and show in the file manager
+  through its D-Bus `FileManager1` interface; rename never overwrites (`renameat2`); Trash through `gio trash`
+  (or trash-cli, kioclient). The real VS Code and Obsidian icons come from their `.desktop` entries, and the
+  Markdown preview draws pictures. Session fork works with Claude Code, and Antigravity sessions are named after
+  their conversation (read from `/proc`).
+- Claude limits can come from Claude Code's own status line on every system: `claude-statusline.py` keeps the
+  numbers Claude Code gives it, with no token, and `limits.py` reads them first. The Keychain source stays
+  macOS-only and is used only without them. See ACCESS.md.
+- Without Codex, Changes suggests the commit subject through Claude Code (`claude -p` with Haiku, no tools,
+  MCP servers, settings or hooks).
+- "Open project" offers "Choose…" instead of "Finder…" outside macOS.
+
 ## 0.7.0 (2026-11-26)
 
 - Drag a file or folder from the file tree, or an open file by its name in the editor, onto a terminal to paste its

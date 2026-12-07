@@ -10,6 +10,7 @@ import sys
 
 
 WINDOWS = sys.platform == 'win32'
+LINUX = sys.platform.startswith('linux')
 # Names Windows reserves for devices, with or without an extension.
 RESERVED = {'con', 'prn', 'aux', 'nul', *(f'com{i}' for i in range(1, 10)), *(f'lpt{i}' for i in range(1, 10))}
 
@@ -74,8 +75,10 @@ def move_exclusive(src, dst):
                 raise ValueError('Между дисками используйте копирование, затем корзину')
             raise
         return dst
+    if LINUX:
+        return linux_move_exclusive(src, dst)
     if sys.platform != 'darwin':
-        raise ValueError('Перемещение сейчас поддерживается на macOS и Windows')
+        raise ValueError('Перемещение сейчас поддерживается на macOS, Windows и Linux')
     libc = ctypes.CDLL(None, use_errno=True)
     rename = libc.renamex_np
     rename.argtypes = [ctypes.c_char_p, ctypes.c_char_p, ctypes.c_uint]
@@ -86,6 +89,49 @@ def move_exclusive(src, dst):
             raise ValueError('Между дисками используйте копирование, затем корзину')
         raise OSError(code, os.strerror(code), dst)
     return dst
+
+
+def linux_move_exclusive(src, dst):
+    """renameat2 with RENAME_NOREPLACE, Linux's RENAME_EXCL: an existing name
+    fails in the kernel, with no window for a race. A file system that cannot
+    do it (some network and FUSE mounts) gets a checked rename instead."""
+    libc = ctypes.CDLL(None, use_errno=True)
+    rename = getattr(libc, 'renameat2', None)
+    code = errno.ENOSYS
+    if rename is not None:
+        rename.argtypes = [ctypes.c_int, ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_uint]
+        rename.restype = ctypes.c_int
+        AT_FDCWD, RENAME_NOREPLACE = -100, 1
+        if rename(AT_FDCWD, os.fsencode(src), AT_FDCWD, os.fsencode(dst), RENAME_NOREPLACE) == 0:
+            return dst
+        code = ctypes.get_errno()
+    if code in (errno.EINVAL, errno.ENOSYS, errno.ENOTSUP):
+        if os.path.lexists(dst):
+            raise FileExistsError(errno.EEXIST, 'exists', dst)
+        try:
+            os.rename(src, dst)
+            return dst
+        except OSError as error:
+            code = error.errno
+    if code == errno.EXDEV:
+        raise ValueError('Между дисками используйте копирование, затем корзину')
+    raise OSError(code, os.strerror(code), dst)
+
+
+def linux_trash(src):
+    """The desktop Trash (freedesktop spec), so the item can be restored:
+    gio from GLib, else trash-cli, else KDE's kioclient."""
+    for command in (['gio', 'trash', '--'], ['trash-put', '--'], ['kioclient', 'move'], ['kioclient5', 'move']):
+        if not shutil.which(command[0]):
+            continue
+        args = command + [src] + (['trash:/'] if command[0].startswith('kioclient') else [])
+        result = subprocess.run(args, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=120)
+        if result.returncode:
+            raise ValueError(result.stderr.strip() or f'Корзина: код {result.returncode}')
+        if os.path.lexists(src):
+            raise ValueError('Не удалось переместить в корзину')
+        return
+    raise ValueError('Нужна программа для корзины: gio (пакет libglib2.0-bin) или trash-cli')
 
 
 def recycle(src):
@@ -165,8 +211,11 @@ def operate(req):
         if WINDOWS:
             recycle(src)
             return {'old': src, 'path': None, 'kind': 'trash'}
+        if LINUX:
+            linux_trash(src)
+            return {'old': src, 'path': None, 'kind': 'trash'}
         if sys.platform != 'darwin':
-            raise ValueError('Корзина сейчас поддерживается на macOS и Windows')
+            raise ValueError('Корзина сейчас поддерживается на macOS, Windows и Linux')
         result = subprocess.run(['/usr/bin/trash', '-v', src], capture_output=True, text=True)
         if result.returncode:
             raise ValueError(result.stderr.strip() or f'Корзина: код {result.returncode}')

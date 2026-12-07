@@ -10,11 +10,20 @@ import sys
 
 UUID = r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
 WINDOWS = sys.platform == "win32"
-# The fork shortcut from keys.json / keys.windows.json.
-SHORTCUT = "Ctrl+Shift+Y" if WINDOWS else "⌘⇧F"
-# npm installs of Claude Code and Codex run as node.exe on Windows.
-CLAUDE_PROGRAMS = {"claude", "claude.exe"} | ({"node", "node.exe"} if WINDOWS else set())
-CODEX_PROGRAMS = {"codex"} | ({"codex.exe", "node", "node.exe"} if WINDOWS else set())
+LINUX = sys.platform.startswith("linux")
+# The fork shortcut from keys.json / keys.windows.json / keys.linux.json.
+SHORTCUT = "Ctrl+Shift+Y" if WINDOWS or LINUX else "⌘⇧F"
+# npm installs of Claude Code and Codex run as node.exe on Windows and as node
+# on Linux; Herdr's agent status is the deciding check (see resolve).
+CLAUDE_PROGRAMS = {"claude", "claude.exe"} | ({"node", "node.exe"} if WINDOWS else {"node"} if LINUX else set())
+CODEX_PROGRAMS = {"codex"} | ({"codex.exe", "node", "node.exe"} if WINDOWS else {"node"} if LINUX else set())
+# The native Linux install keeps each release as ~/.local/share/claude/versions/<x.y.z>;
+# started by that path rather than the `claude` link, the process carries the version as its name.
+CLAUDE_VERSION_BINARY = re.compile(r"\d+\.\d+\.\d+")
+
+
+def claude_program(executable):
+    return executable in CLAUDE_PROGRAMS or (LINUX and bool(CLAUDE_VERSION_BINARY.fullmatch(executable)))
 
 
 def hc_command():
@@ -151,7 +160,7 @@ def resolve(terminal, claude_home=None):
         sid = codex_id(terminal.get("title", ""))
         argv = ["codex", "fork", "--no-daemon", "-c", 'tui.terminal_title=["thread-id","thread-name","project-name"]', sid]
         agent = "Codex"
-    elif app in ("claude-code", "claude") and executable in CLAUDE_PROGRAMS:
+    elif app in ("claude-code", "claude") and claude_program(executable):
         root = Path(claude_home or os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude")
         try:
             session = claude_session(root, fg["pid"])
