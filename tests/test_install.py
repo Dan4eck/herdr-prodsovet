@@ -102,10 +102,11 @@ class InstallTests(unittest.TestCase):
 
     def test_opt_in_metrics(self):
         installer.install(self.home, apply=True, with_limits=True)
-        # Windows and Linux offer only the local Codex and Antigravity CLI sources (no Keychain token reading).
+        # Windows offers only the local Codex and Antigravity CLI sources (no Keychain token reading);
+        # Linux shows Claude through the status line file (claude-statusline.py), no token.
         self.assertEqual(
             json.loads((self.home / 'mods/prodsovet/limits.local.json').read_text()),
-            {'claude': not (installer.WINDOWS or installer.LINUX), 'codex': True, 'antigravity': True},
+            {'claude': not installer.WINDOWS, 'codex': True, 'antigravity': True},
         )
 
     def test_no_prior_keys_removed_on_uninstall(self):

@@ -1,14 +1,17 @@
 #!/usr/bin/env python3
 """Claude Code, Codex, and Antigravity usage limits for the ProdAdvice status bar, as one JSON line.
 
-Claude: the OAuth usage endpoint with Claude Code's own token from the macOS Keychain.
+Claude: the numbers Claude Code itself hands its status line, kept by
+claude-statusline.py (any system, no token). Without that file, on macOS only,
+the OAuth usage endpoint with Claude Code's own token from the macOS Keychain.
 Codex: the latest `rate_limits` that Codex writes into its session logs.
 Antigravity: the installed `agy` CLI (`agy -p /usage --output-format json`).
 Each window: {"used": percent, "resets": unix seconds, "minutes": window length}.
 
-The Claude source is macOS-only and is not ported to Windows: it would read
-Claude Code's subscription token outside Claude Code, which Anthropic's
-Claude Code terms do not allow for other tools. Codex reads local logs only,
+The Keychain source is macOS-only and is not ported to Windows or Linux: it
+would read Claude Code's subscription token outside Claude Code, which
+Anthropic's Claude Code terms do not allow for other tools. The status line
+source needs no token. Codex reads local logs only,
 and Antigravity invokes its own CLI directly.
 """
 from concurrent.futures import ThreadPoolExecutor
@@ -38,9 +41,34 @@ def parse_iso_timestamp(value):
     return datetime.fromisoformat(text).timestamp()
 
 
+def claude_status_line(path=None, now=None):
+    """Limits from claude-statusline.py's file, or None when there is none.
+    A window whose reset time has passed is back at zero."""
+    if path is None:
+        base = os.environ.get("XDG_CACHE_HOME") or os.path.join(HOME, ".cache")
+        path = Path(base) / "herdr-prodsovet" / "claude-limits.json"
+    try:
+        data = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    current = time.time() if now is None else now
+    out = {}
+    for key, name, minutes in (("five_hour", "5h", 300), ("seven_day", "7d", 10080)):
+        w = data.get(key) if isinstance(data, dict) else None
+        if not isinstance(w, dict) or not isinstance(w.get("used_percentage"), (int, float)):
+            continue
+        resets = w.get("resets_at") if isinstance(w.get("resets_at"), (int, float)) else None
+        used = 0.0 if resets is not None and resets < current else float(w["used_percentage"])
+        out[name] = {"used": used, "minutes": minutes, "resets": resets}
+    return out or None
+
+
 def claude():
+    bridged = claude_status_line()
+    if bridged:
+        return bridged
     if sys.platform != 'darwin':
-        raise NotImplementedError('Claude limits are macOS-only')
+        raise FileNotFoundError('Claude limits come from claude-statusline.py: see ACCESS.md')
     raw = subprocess.run(["security", "find-generic-password", "-s", "Claude Code-credentials", "-w"],
                          capture_output=True, text=True, timeout=10).stdout
     token = json.loads(raw)["claudeAiOauth"]["accessToken"]

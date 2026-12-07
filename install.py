@@ -96,11 +96,12 @@ def install(home, apply=False, skip_conflicts=False, with_limits=False):
             raise ValueError(f'Name collision: mods/{name}. Existing files are preserved.')
     files = payload()
     if with_limits:
-        # The Claude source reads a subscription token from the macOS Keychain
-        # and is not offered on Windows or Linux (see ACCESS.md).
+        # The Keychain Claude source reads a subscription token and is not
+        # offered on Windows. Linux shows Claude only through the status line
+        # file of claude-statusline.py, which needs no token (see ACCESS.md).
         files['mods/prodsovet/limits.local.json'] = (
             b'{"claude": false, "codex": true, "antigravity": true}\n'
-            if WINDOWS or LINUX
+            if WINDOWS
             else b'{"claude": true, "codex": true, "antigravity": true}\n'
         )
     for name in files:
