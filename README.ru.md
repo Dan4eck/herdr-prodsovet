@@ -4,8 +4,8 @@
 
 **Every agent, under its project.** Каждый агент - при своём проекте.
 
-Оформление для [Herdr](https://github.com/herdrdev/herdr-app) на macOS и
-Windows: проекты и сессии агентов в одной боковой панели, анимированные агенты,
+Оформление для [Herdr](https://github.com/herdrdev/herdr-app) на macOS,
+Windows и Linux: проекты и сессии агентов в одной боковой панели, анимированные агенты,
 вкладки с файлами, файловый менеджер, Git, GitHub и поиск по проекту. Интерфейс
 на русском и английском.
 
@@ -31,8 +31,10 @@ herdr-app do layout.switch --name PA-Advanced
 
 - `python3 install.py` без `--apply` только показывает план и ничего не пишет.
 - `--with-limits` включает лимиты Claude, Codex и Antigravity в статус-баре. Для
-  Claude читается токен Claude Code из связки ключей macOS, для Antigravity
-  вызывается установленный `agy`, подробнее в [ACCESS.md](ACCESS.md).
+  Claude берутся числа, которые сам Claude Code отдаёт своей строке состояния
+  (без токена, на любой системе), а без неё, только на macOS, читается токен
+  Claude Code из связки ключей. Для Antigravity вызывается установленный `agy`,
+  подробнее в [ACCESS.md](ACCESS.md).
 - Если ваше сочетание клавиш уже занято, установщик остановится; добавьте
   `--skip-conflicting-keys`, чтобы оставить свои.
 
@@ -65,6 +67,39 @@ herdr-app do layout.switch --name PA-Advanced
   переносились, подробнее в [ACCESS.md](ACCESS.md);
 - в PA-Advanced маковские шрифты Avenir Next и Bodoni 72 заменяются системными;
   PA-Light выглядит так же, как на Mac (его шрифты встроены в Herdr).
+
+### Linux
+
+Linux поддерживается с первого релиза после v0.7.0. Проверено на Linux Mint 22.3
+(Cinnamon, X11) с Herdr App 0.1.20 и Core 0.1.23; Wayland, GNOME и KDE не
+запускались.
+
+Нужны [Herdr](https://herdr.dev/download/) (откройте его хотя бы раз), `git`,
+`python3`, `rg`, программа буфера обмена (`xclip` или `xsel` на X11,
+`wl-clipboard` на Wayland), `gio` и `xdg-open`. На Debian, Ubuntu и Mint:
+
+```sh
+sudo apt install git ripgrep xclip   # на Wayland wl-clipboard вместо xclip
+git clone https://github.com/Dan4eck/herdr-prodsovet
+cd herdr-prodsovet
+git checkout vX.Y.Z                  # тег релиза
+python3 install.py --apply           # или --apply --with-limits
+herdr-app do layout.switch --name PA-Advanced
+```
+
+`gio` (пакет `libglib2.0-bin`) и `xdg-open` (`xdg-utils`) обычно уже стоят;
+установщик назовёт всё, чего не хватает. На Linux:
+
+- клавиши как на Windows, но без Ctrl+T: его используют оболочка и fzf в
+  терминале, новый терминал — Ctrl+Shift+T;
+- удаление идёт в обычную Корзину (`gio trash`), файл можно восстановить;
+  «Показать в папке» открывает файловый менеджер с выделенным файлом;
+- «Открыть в» запускает VS Code и Obsidian по ссылкам `vscode://` и
+  `obsidian://`, их иконки берутся из установленных приложений; программы и
+  скрипты отсюда не запускаются;
+- форк разговора проверен с Claude Code; Codex на Linux не запускался;
+- `--with-limits` включает лимиты Claude (через строку состояния Claude Code,
+  см. [ACCESS.md](ACCESS.md)), Codex и Antigravity.
 
 ### Обновление
 
@@ -103,6 +138,10 @@ python3 install.py --uninstall --apply
 анимированные агенты, статус-бар и форк разговора. У каждого есть тёмная и
 дневная тема (`…-Night`, `…-Day`). Новое появляется в PA-Advanced.
 
+Подсказку текста коммита пишет ваш Codex CLI, если он установлен, а без него —
+ваш Claude Code (`claude -p` с Haiku, без инструментов). Фрагменты диффа уходят
+через ваш аккаунт, и только пока панель Changes на экране.
+
 **Проекты в PA-Advanced.** На вкладке ПРОЕКТЫ сессии сгруппированы по проектам,
 worktree висят на линии своего проекта, текущая сессия подсвечена на ней.
 Вкладка СЕССИИ — общий список, по статусу или в своём порядке (перетаскиванием).
@@ -114,7 +153,7 @@ worktree висят на линии своего проекта, текущая 
 
 ## Клавиши
 
-| Где | macOS | Windows | Что делает |
+| Где | macOS | Windows, Linux | Что делает |
 |---|---|---|---|
 | Везде | Cmd+T, Cmd+D / Cmd+Shift+D | Ctrl+Shift+T, Ctrl+Shift+O / Ctrl+Shift+E | терминал, сплит вправо / вниз в корне проекта |
 | Везде | Cmd+N | Ctrl+Shift+N | открыть проект (PA-Advanced) |
@@ -127,7 +166,8 @@ worktree висят на линии своего проекта, текущая 
 | Поиск | Cmd+Enter, Option+Enter | Ctrl+Enter, Alt+Enter | путь агенту, открыть в приложении |
 | Редактор | Cmd+S | Ctrl+S | сохранить |
 
-На Windows клавиши взяты из `keys.windows.json`, на Mac из `keys.json`.
+На Windows клавиши взяты из `keys.windows.json`, на Linux из `keys.linux.json`
+(без Ctrl+T), на Mac из `keys.json`.
 
 ## Что внутри
 
@@ -135,9 +175,10 @@ worktree висят на линии своего проекта, текущая 
 GitHub, статус-бар), **my-files** (файловый менеджер), **file-tab** (редактор и
 Markdown), **find** (поиск через ripgrep), **session_fork** (форк разговора).
 
-macOS и Windows: буфер обмена, Корзина, Finder/Проводник и открытие файлов
-системные. На Mac это `pbcopy`, `trash` и `open`, на Windows — Windows API через
-`mods/my-files/system.py` и `file-ops.py`. Моды запускают программы и работают с
+Буфер обмена, Корзина, файловый менеджер и открытие файлов системные. На Mac
+это `pbcopy`, `trash` и `open`, на Windows — Windows API через
+`mods/my-files/system.py` и `file-ops.py`, на Linux — через те же скрипты
+`xclip`/`xsel`/`wl-clipboard`, `gio trash`, `xdg-open` и D-Bus файлового менеджера. Моды запускают программы и работают с
 вашими файлами; что именно и куда — в [ACCESS.md](ACCESS.md).
 
 ## Подробнее
