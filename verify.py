@@ -13,8 +13,9 @@ for path in ROOT.rglob('*.json'):
     if '.git' not in path.parts:
         json.loads(read(path))
 # Both key files bind the same commands in the same sections.
-mac_keys, windows_keys = (json.loads(read(ROOT / name)) for name in ('keys.json', 'keys.windows.json'))
+mac_keys, windows_keys, linux_keys = (json.loads(read(ROOT / name)) for name in ('keys.json', 'keys.windows.json', 'keys.linux.json'))
 assert {s: sorted(set(b.values())) for s, b in mac_keys.items()} == {s: sorted(set(b.values())) for s, b in windows_keys.items()}, 'keys.json and keys.windows.json bind different commands'
+assert {s: sorted(set(b.values())) for s, b in linux_keys.items()} == {s: sorted(set(b.values())) for s, b in windows_keys.items()}, 'keys.linux.json and keys.windows.json bind different commands'
 canonical = read(ROOT / 'mods/my-files/filesystem.js')
 for mod in ('file-tab', 'find', 'prodsovet', 'session_fork'):
     assert read(ROOT / f'mods/{mod}/filesystem.js').split('\n', 1)[1] == canonical, mod + ': shared API copy drifted'

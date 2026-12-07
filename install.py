@@ -14,9 +14,11 @@ import sys
 ROOT = Path(__file__).resolve().parent
 MANIFEST = json.loads((ROOT / 'manifest.json').read_text(encoding='utf-8'))
 WINDOWS = sys.platform == 'win32'
-# Herdr's own defaults use Cmd on macOS and Ctrl / Ctrl+Shift on Windows; the
-# package follows them with one key file per platform.
-PACKAGE_KEYS = ROOT / ('keys.windows.json' if WINDOWS else 'keys.json')
+LINUX = sys.platform.startswith('linux')
+# Herdr's own defaults use Cmd on macOS and Ctrl / Ctrl+Shift on Windows and
+# Linux; the package follows them with one key file per platform. Linux leaves
+# out Ctrl+T, which shells and fzf use in the terminal.
+PACKAGE_KEYS = ROOT / ('keys.windows.json' if WINDOWS else 'keys.linux.json' if LINUX else 'keys.json')
 RECEIPT = '.herdr-prodsovet-install.json'
 # Settings the person owns once written: kept as they are on update.
 PERSONAL = {'mods/prodsovet/limits.local.json'}
@@ -95,10 +97,10 @@ def install(home, apply=False, skip_conflicts=False, with_limits=False):
     files = payload()
     if with_limits:
         # The Claude source reads a subscription token from the macOS Keychain
-        # and is not offered on Windows (see ACCESS.md).
+        # and is not offered on Windows or Linux (see ACCESS.md).
         files['mods/prodsovet/limits.local.json'] = (
             b'{"claude": false, "codex": true, "antigravity": true}\n'
-            if WINDOWS
+            if WINDOWS or LINUX
             else b'{"claude": true, "codex": true, "antigravity": true}\n'
         )
     for name in files:
@@ -326,8 +328,17 @@ def dependencies(home):
         missing = [x for x in ('herdr-app', 'rg') if not shutil.which(x)]
     else:
         missing = [x for x in ('python3', 'herdr-app', 'hc', 'rg') if not shutil.which(x)]
-        if platform.system() != 'Darwin':
-            missing.append('macOS or Windows (this release supports these two)')
+        if LINUX:
+            # Clipboard, Trash and "open" go through the desktop's own programs
+            # (mods/my-files/system.py and file-ops.py).
+            if not any(shutil.which(x) for x in ('xclip', 'xsel', 'wl-copy')):
+                missing.append('xclip, xsel or wl-clipboard (sudo apt install xclip)')
+            if not any(shutil.which(x) for x in ('gio', 'trash-put', 'kioclient', 'kioclient5')):
+                missing.append('gio or trash-cli (sudo apt install libglib2.0-bin)')
+            if not shutil.which('xdg-open'):
+                missing.append('xdg-open (sudo apt install xdg-utils)')
+        elif platform.system() != 'Darwin':
+            missing.append('macOS, Windows or Linux (this release supports these three)')
         elif not Path('/usr/bin/trash').is_file():
             missing.append('/usr/bin/trash')
     for mod in MANIFEST['stock_mods']:
